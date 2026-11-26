@@ -125,3 +125,18 @@ async def ask(question: str, history: list, evidence: list, config: dict, transp
         raise ValueError("API 返回的数据缺少回答内容。") from exc
     return validate(raw,evidence)
 
+
+async def online(config: dict, payload: dict) -> dict:
+    from pyodide.http import pyfetch
+    try:
+        response = await pyfetch("https://api.deepseek.com/chat/completions",method="POST",
+            headers={"Content-Type":"application/json","Authorization":"Bearer "+config["key"]},
+            credentials="omit", redirect="error",
+            body=json.dumps({**payload, "thinking":{"type":"disabled"}, "max_tokens":1100}))
+    except Exception as exc:
+        raise ValueError("浏览器未能连接 DeepSeek，请检查网络和跨域访问设置。") from exc
+    if not response.ok:
+        hint = {401:"请检查 API Key",402:"请检查账户余额",429:"调用过于频繁，请稍后重试"}
+        raise ValueError(f"模型服务返回 HTTP {response.status}，{hint.get(response.status,'请检查模型名称或稍后重试')}。")
+    return await response.json()
+
