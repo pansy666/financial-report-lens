@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#102c33"><title>研页 · 财报问答工作台</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div class="brand"><span class="logo" aria-hidden="true">▥</span>研页 <small>REPORT LENS</small></div><button id="settings" class="setting">⚙　模型设置</button></header>
+<main><div class="title"><div><div class="kicker">FINANCIAL RESEARCH</div><h1>财报问答工作台</h1></div><p>上传一份财报，让每个回答都有据可查。</p></div>
+<div class="workspace"><aside><h2>报告来源</h2><label class="drop" id="drop"><span class="uploadIcon" aria-hidden="true">⇧</span><strong>选择或拖入 PDF</strong><span>可复制文字的 PDF · 最大 32 MB</span><input id="file" type="file" accept="application/pdf,.pdf"></label>
+<div class="sample"><div class="cover" aria-hidden="true"><small>REPORT</small><b>Q3</b><i></i></div><div><small>教学示例 · 虚构数据</small><strong>星禾科技三季度报告</strong><button id="sample">载入示例</button></div></div>
+<hr><h2>当前文档</h2><p id="doc">尚未载入报告</p><a id="original" target="_blank" rel="noopener" hidden>打开 PDF 原文 ↗</a><p id="status" role="status"></p></aside>
+<section class="chat"><div class="bar"><h2>报告对话</h2><select id="mode" aria-label="查询模式"><option value="ai">模型问答</option><option value="search">原文检索</option></select></div>
+<div class="stream" id="stream" role="log" aria-live="polite"><div id="intro"><div class="glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h2>从一个财报问题开始</h2><p>选定报告后，输入指标和报告期。<br>回答会附上引用页码，方便回到原文核对。</p><div class="prompts"><button>本季度营业收入是多少？</button><button>归母净利润同比增长多少？</button></div></div></div>
+<form id="composer"><textarea id="question" aria-label="财报问题" maxlength="1200" placeholder="询问这份财报中的数据或披露内容…" rows="2"></textarea><div><small>Enter 发送 · Shift + Enter 换行</small><button id="send">发送问题</button></div></form></section></div></main>
+<dialog id="modal"><form id="config"><h2>模型设置</h2><p>提问时，相关原文片段、问题和最近对话会直接发送给 DeepSeek。密钥仅保留在当前页面内存中。</p><label>DeepSeek API Key<input type="password" autocomplete="off" id="key" placeholder="输入你的 API Key"></label><label>模型名称<input id="model" value="deepseek-flash" required></label><div class="actions"><button type="button" id="close">关闭</button><button class="primary">保存设置</button></div></form></dialog><script src="app.js"></script></body></html>
