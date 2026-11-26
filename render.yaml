@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: financial-report-lens-api
+    runtime: python
+    plan: free
+    buildCommand: pip install gunicorn pypdf==6.19.0
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 100 backend:application
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: CHAT_ENABLED
+        value: "1"
