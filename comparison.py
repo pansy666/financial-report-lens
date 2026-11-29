@@ -20,7 +20,7 @@ def extract(pages, title):
     cover = re.sub(r"\s+", "", "".join(pages[:2]))
     period = re.search(PERIOD, cover) or re.search(PERIOD, re.sub(r"\s+","",title))
     year, month = (int(period[1]), MONTH[period[2]]) if period else (0, 0)
-    company = re.search(r"[\u4e00-\u9fffA-Za-z]{2,26}(?:股份有限公司|银行有限公司)", pages[0])
+    company = re.search(r"[\u4e00-\u9fffA-Za-z]{1,40}(?:股份有限公司|银行有限公司)", pages[0])
     summary = {"company":company[0] if company else "", "year":year, "month":month, "facts":{}}
     facts = summary["facts"]
 
