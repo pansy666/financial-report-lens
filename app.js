@@ -3,7 +3,7 @@ let busy=false, active=null, worker=null, history=[], config={key:"",model:"deep
 const intro=$("intro").cloneNode(true);
 function lock(value) {
   busy=value;
-  for(const id of ["send","file","sample","mode","settings"]) $(id).disabled=value;
+  for(const id of ["send","file","sample","mode","settings","stock","lookupBtn","reportList","useReport"]) $(id).disabled=value;
 }
 function inform(message){$("status").textContent=message;}
 function run(instance,data,transfer=[]) {
@@ -14,7 +14,7 @@ function run(instance,data,transfer=[]) {
     instance.postMessage(data,transfer);
   });
 }
-async function load(source,name){
+async function load(source,name,disclosure=null){
   if(busy)return;
   lock(true);inform("正在读取文档并建立页码索引…");
   let next;
@@ -28,6 +28,8 @@ async function load(source,name){
     if(active)URL.revokeObjectURL(active.url);
     active={name,url:URL.createObjectURL(new Blob([blob],{type:"application/pdf"}))};history=[];
     $("stream").replaceChildren(intro.cloneNode(true));$("doc").textContent=name+" · "+result.count+" 页";
+    $("disclosure").hidden=!disclosure;
+    if(disclosure)$("disclosure").href=disclosure;
     $("original").href=active.url;$("original").hidden=false;
     inform(result.empty?"已就绪，其中 "+result.empty+" 页未提取到文字。":"报告已就绪。");
   }catch(e){inform(e.message);}finally{next?.terminate();lock(false);$("file").value="";}
@@ -53,7 +55,7 @@ $("question").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.k
 $("composer").onsubmit=async e=>{
   e.preventDefault();if(busy)return;
   const question=$("question").value.trim(),mode=$("mode").value;
-  if(!active){inform("请先上传 PDF 或载入教学示例。");$("file").focus();return;}
+  if(!active){inform("请先载入在线财报、上传 PDF 或选择教学示例。");$("file").focus();return;}
   if(!question){$("question").focus();return;}
   if(mode==="ai"&&!config.key){$("settings").click();return;}
   $("intro")?.remove();bubble("你",question,"user");lock(true);inform(mode==="ai"?"正在检索原文并等待模型回答…":"正在按页检索…");
@@ -70,4 +72,69 @@ $("composer").onsubmit=async e=>{
     $("question").value="";inform("查询完成。");
   }catch(err){bubble("查询未完成",err.message,"review");inform("可保留问题并重新发送。");}
   finally{lock(false);$("stream").scrollTop=$("stream").scrollHeight;}
+};
+
+const catalogURL = "https://np-anotice-stock.eastmoney.com/api/security/ann";
+const detailURL = "https://np-cnotice-stock.eastmoney.com/api/content/ann";
+let reports = [];
+
+async function fetchSource(url) {
+  const response = await fetch(url, {credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(30000)});
+  if (!response.ok) throw Error("公告服务暂时不可用（HTTP " + response.status + "）。");
+  return response;
+}
+
+function clearReports() {
+  reports = [];
+  $("reports").hidden = true;
+  $("reportList").replaceChildren();
+  $("lookupStatus").textContent = "";
+}
+$("stock").oninput = clearReports;
+$("lookup").onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  clearReports();
+  const code = $("stock").value.trim();
+  const status = $("lookupStatus");
+  if (!/^\d{6}$/.test(code)) {
+    status.textContent = "请输入六位 A 股股票代码。";
+    return;
+  }
+  lock(true);
+  status.textContent = "正在查询东方财富公告…";
+  try {
+    const url = new URL(catalogURL);
+    url.search = new URLSearchParams({sr:"-1",page_size:"100",page_index:"1",ann_type:"A",stock_list:code,f_node:"1"});
+    const payload = await (await fetchSource(url)).json();
+    if (!Array.isArray(payload.data?.list)) throw Error("公告目录未能返回，请稍后重试。");
+    reports = payload.data.list.filter(row =>
+      /^AN[0-9]+$/.test(row.art_code) && row.codes?.some(c => c.stock_code === code)
+      && row.columns?.some(c => /^(一季度|三季度|半年度|年度)报告全文$/.test(c.column_name))
+    );
+    for (const [i,row] of reports.entries()) {
+      $("reportList").add(new Option(row.title, String(i)));
+    }
+    $("reports").hidden = !reports.length;
+    status.textContent = reports.length ? "东方财富 · 找到 " + reports.length + " 份定期报告" : "近期公告中未找到定期报告，请核对代码或上传 PDF。";
+  } catch (error) {
+    status.textContent = "查询失败，请检查网络后重试。" + (error.message || "");
+  } finally {
+    lock(false);
+  }
+};
+
+$("useReport").onclick = () => {
+  const row = reports[$("reportList").selectedIndex];
+  if (!row || busy) return;
+  const code = $("stock").value.trim();
+  load(async () => {
+    const url = new URL(detailURL);
+    url.search = new URLSearchParams({art_code:row.art_code,page_index:"1",client_source:"web"});
+    const detail = (await (await fetchSource(url)).json()).data;
+    const attachment = detail?.attach_list?.find(a => a.attach_url?.startsWith("https://pdf.dfcfw.com/pdf/"));
+    if (detail?.art_code !== row.art_code || !attachment) throw Error("公告缺少可读取的 PDF 附件，请选择其他报告。");
+    if (Number(attachment.attach_size) > 32768) throw Error("财报超过 32 MB，请选择较小的报告。");
+    return (await fetchSource(attachment.attach_url)).blob();
+  }, row.title, "https://data.eastmoney.com/notices/detail/" + code + "/" + row.art_code + ".html");
 };
