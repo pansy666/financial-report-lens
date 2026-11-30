@@ -39,9 +39,9 @@ function drawDocs(){
   const list=$("documents");list.replaceChildren();$("doc").textContent=docs.size?"已选 "+selected().length+" / "+docs.size+" 份":"尚未加入报告";
   for(const d of docs.values()){
     const row=el("div","","docrow"),lbl=el("label"),cb=el("input");cb.type="checkbox";cb.checked=d.checked;
-    cb.onchange=()=>{d.checked=cb.checked;resetChat();tab(selected().length===1);refresh();};lbl.append(cb,document.createTextNode(label(d)));row.append(lbl,el("small",d.source+" · 已解析 "+d.count+" 页"),link("PDF 原文",d.url));
+    cb.onchange=()=>{if(busy){cb.checked=d.checked;return;}d.checked=cb.checked;resetChat();tab(selected().length===1);refresh();};lbl.append(cb,document.createTextNode(label(d)));row.append(lbl,el("small",d.source+" · 已解析 "+d.count+" 页"),link("PDF 原文",d.url));
     if(d.disclosure)row.append(link("公告",d.disclosure));
-    row.append(button("移除",async()=>{docs.delete(d.id);URL.revokeObjectURL(d.url);await rpc({op:"remove",id:d.id});resetChat();refresh();}));list.append(row);
+    row.append(button("移除",async()=>{if(busy)return;docs.delete(d.id);URL.revokeObjectURL(d.url);await rpc({op:"remove",id:d.id});resetChat();refresh();}));list.append(row);
   }
 }
 async function refresh(){
@@ -77,12 +77,13 @@ function drawTable(){
 }
 function drawCharts(dest,all,base,basis){
   const same=all.every(d=>d.company&&d.company===base.company);
-  const sorted=same?[...all].sort((a,b)=>a.year-b.year):all;
-  const trend=same&&sorted.length>1&&sorted.every((d,i)=>!i||d.year===sorted[i-1].year+1);
+  const date=d=>d.year*12+d.month;
+  const sorted=same?[...all].sort((a,b)=>date(a)-date(b)):all;
+  const trend=same&&sorted.length>1&&(sorted.every((d,i)=>!i||date(d)-date(sorted[i-1])===12)||(basis==="单季"&&sorted.every((d,i)=>!i||date(d)-date(sorted[i-1])===3)));
   for(const m of metrics){
     const key=m+"/"+basis,rows=sorted.filter(d=>d.facts[key]&&(d===base||deltas[d.id]?.[key]?.delta!==undefined));
     dest.append(el("h3",m+"（亿元）"));
-    if(rows.length<2||(same&&!trend)){dest.append(el("p","需要至少两份可比报告；趋势图需要连续年度的同一报告期。"));continue;}
+    if(rows.length<2||(same&&!trend)){dest.append(el("p","至少选择两份同口径报告。趋势图支持连续年度同期或连续单季。"));continue;}
     const vals=rows.map(d=>Number(d.facts[key].value)),low=Math.min(0,...vals),span=Math.max(0,...vals)-low||1;
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 440 150");svg.classList.add("chart");
     const x=i=>32+i*376/(rows.length-1),y=v=>130-(v-low)/span*110;
@@ -180,14 +181,14 @@ function compareAnswer(q,all,m){
   const items=all.filter(d=>d.facts[key]);
   const comparable=items.length===all.length&&items.every(d=>d===base||deltas[d.id]?.[key]?.delta!==undefined);
   const sorted=[...items].sort((a,b)=>Number(b.facts[key].value)-Number(a.facts[key].value));
-  const lead=comparable?(sorted[0].facts[key].value===sorted.at(-1).facts[key].value?"所选报告披露的数值相同。":label(sorted[0])+"的"+m+"最高，为 "+sorted[0].facts[key].value+" 亿元。"):"部分报告缺少同口径数据，无法对所有报告排名。";
+  const lead=comparable?(Number(sorted[0].facts[key].value)===Number(sorted.at(-1).facts[key].value)?"所选报告披露的数值相同。":label(sorted[0])+"的"+m+"最高，为 "+sorted[0].facts[key].value+" 亿元。"):"部分报告缺少同口径数据，无法对所有报告排名。";
   const answer=bubble("指标对比 · "+basis,lead);
   for(const d of all){
     const f=d.facts[key],line=el("div","","factline");line.append(el("strong",label(d)+"　"));
     if(f)line.append(refButton(d,f,f.value+" 亿元 · 第 "+f.page+" 页"));
     else line.append(document.createTextNode(d.absent?.includes(m)?"未披露":"未找到可核验值"));answer.append(line);
     const diff=deltas[d.id]?.[key];
-    if(d!==base&&diff?.delta!==undefined){const bf=base.facts[key];line.append(el("small","相对基准差额（亿元）"),refButton(d,f,f.value),document.createTextNode(" − "),refButton(base,bf,bf.value),document.createTextNode(" = "+diff.delta));}
+    if(d!==base&&diff?.delta!==undefined){const bf=base.facts[key];line.append(el("small","相对基准差额（亿元）"),refButton(d,f,f.value),document.createTextNode(" − "),refButton(base,bf,bf.value),document.createTextNode(" = "+diff.delta+(diff.yoy!==undefined?"（同比 "+diff.yoy+"%）":"")));}
     else if(diff?.reason)line.append(el("small",diff.reason));
   }
   return lead;

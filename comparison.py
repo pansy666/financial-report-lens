@@ -89,6 +89,11 @@ def extract(pages, title):
                 if len(cells)==4 and re.fullmatch(NUMBER,cells[2]) and "1-9月" in re.sub(r"\s+","",before):
                     record(METRICS[0 if m[1]=="营业收入" else 1],"累计",cells[2],units[-1][1],scope,n,line,
                            "\n".join(x for x in before.splitlines() if "单位" in x or "同比增减" in x)[-500:])
+    if month == 3:
+        for metric in METRICS:
+            cumulative = facts.get(metric + "/累计")
+            if cumulative:
+                facts.setdefault(metric + "/单季", {**cumulative, "basis":"单季"})
     # Distinguish explicit non-disclosure from an unsupported table layout.
     summary["absent"]=[m for m in METRICS if any(
         re.search(re.escape(m)+r"[:：为]?未披露|未披露"+re.escape(m),re.sub(r"\s+","",body)) for body in pages)]
@@ -106,13 +111,13 @@ def compare_values(docs, base_id):
             def scope(v):return "合并" if v=="主要指标（集团）" else v
             same=doc["company"]==base["company"] and bool(doc["company"])
             verified_scope=scope(fact["scope"]) in ("合并","母公司")
-            if (not verified_scope or scope(fact["scope"])!=scope(ref["scope"]) or doc["month"]!=base["month"]
+            if (not verified_scope or scope(fact["scope"])!=scope(ref["scope"]) or (doc["month"]!=base["month"] and (not same or fact["basis"]!="单季"))
                 or (not same and doc["year"]!=base["year"])):
                 by_metric[key]={"reason":"期间或报表口径无法对齐"}
                 continue
             val,old=Decimal(fact["value"]),Decimal(ref["value"])
             item={"delta":format(val-old,"f")}
-            if same and doc["year"]==base["year"]+1 and old>0:
+            if same and doc["month"]==base["month"] and doc["year"]==base["year"]+1 and old>0:
                 item["yoy"]=format((100*(val-old)/old).quantize(Decimal(".01")),"f")
             by_metric[key]=item
         result[doc["id"]]=by_metric
