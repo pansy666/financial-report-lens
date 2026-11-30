@@ -2,12 +2,12 @@ importScripts("runtime/pyodide.js");
 let runtime;
 async function boot() {
   const py = await loadPyodide({indexURL:new URL("runtime/",self.location.href).href});
-  const [pdf,engine,comparison]=await Promise.all(["runtime/pdf.zip","engine.py?v=direct2","comparison.py?v=3"].map(async url=>{
+  const [pdf,engine,questions]=await Promise.all(["runtime/pdf.zip","engine.py?v=direct2","report_qa.py?v=1"].map(async url=>{
     const r=await fetch(url); if(!r.ok)throw Error("解析组件加载失败"); return r;
   }));
   py.unpackArchive(await pdf.arrayBuffer(),"zip");
   await py.runPythonAsync(await engine.text());
-  await py.runPythonAsync(await comparison.text());
+  await py.runPythonAsync(await questions.text());
   py.runPython("indexes = {}");
   return py;
 }
@@ -22,14 +22,15 @@ self.onmessage=async ({data})=>{
 def dispatch():
     if req["op"]=="load":
         pages=read_pdf(open("report.pdf","rb").read())
-        summary=extract(pages,req["name"])
         indexes[req["id"]]=index_pages(pages)
-        return dict(**summary,count=len(pages))
+        return {"count":len(pages)}
     if req["op"]=="remove":
         indexes.pop(req["id"],None)
         return {}
-    return compare_values(req["docs"],req["base"])
-if req["op"]=="query":
+    raise ValueError("未知操作")
+if req["op"]=="multi":
+    result=await ask_selected(req["q"],req["reports"],indexes,req["history"],req["config"],search,online)
+elif req["op"]=="query":
     hits=search(indexes[req["id"]],req["q"],req["history"][-1][0] if req["history"] else "")
     result={"hits":hits[:4]} if req["mode"]=="search" else await ask(req["q"],req["history"],hits,req["config"],online)
 else:
