@@ -2,12 +2,13 @@ importScripts("runtime/pyodide.js");
 let runtime;
 async function boot() {
   const py = await loadPyodide({indexURL:new URL("runtime/",self.location.href).href});
-  const [pdf,engine,questions]=await Promise.all(["runtime/pdf.zip","engine.py?v=direct2","report_qa.py?v=1"].map(async url=>{
+  const [pdf,engine,questions,agent]=await Promise.all(["runtime/pdf.zip","engine.py?v=direct2","report_qa.py?v=agent1","report_agent.py?v=agent1"].map(async url=>{
     const r=await fetch(url); if(!r.ok)throw Error("解析组件加载失败"); return r;
   }));
   py.unpackArchive(await pdf.arrayBuffer(),"zip");
   await py.runPythonAsync(await engine.text());
   await py.runPythonAsync(await questions.text());
+  await py.runPythonAsync(await agent.text());
   py.runPython("indexes = {}");
   return py;
 }
@@ -30,6 +31,8 @@ def dispatch():
     raise ValueError("未知操作")
 if req["op"]=="multi":
     result=await ask_selected(req["q"],req["reports"],indexes,req["history"],req["config"],search,online)
+elif req["op"]=="agent":
+    result=await agent_step(req,indexes,search,online,report_sources,verify_report_answer)
 elif req["op"]=="query":
     hits=search(indexes[req["id"]],req["q"],req["history"][-1][0] if req["history"] else "")
     result={"hits":hits[:4]} if req["mode"]=="search" else await ask(req["q"],req["history"],hits,req["config"],online)
